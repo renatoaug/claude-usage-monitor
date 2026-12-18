@@ -242,7 +242,10 @@ fn accounts(ui: &mut Ui, f: &Frame, left: f32, right: f32, y: f32, code: &mut St
             actions.push(Action::Logout);
         }
     } else {
-        text_mid(&p, x, caption_y, Align::Min, "Connect via browser to track your usage.", text::SMALL, color::CAPTION);
+        // short, and stopped before the button, like the other services' cards
+        let room = card.right() - if logging_in(f.snap) { 12.0 } else { 84.0 };
+        let clip = p.with_clip_rect(Rect::from_min_max(Pos2::new(x, card.top()), Pos2::new(room, card.bottom())));
+        text_mid(&clip, x, caption_y, Align::Min, "Track your usage.", text::SMALL, color::CAPTION);
         if !logging_in(f.snap) {
             let btn = Rect::from_min_size(Pos2::new(card.right() - 76.0, card.center().y - 12.0), Vec2::new(64.0, 24.0));
             if action_button(ui, btn, "settings-connect", "Connect", true) {
