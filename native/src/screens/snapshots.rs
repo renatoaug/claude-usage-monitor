@@ -342,6 +342,13 @@ fn settings_accounts() {
 }
 
 #[test]
+fn settings_accounts_signed_out() {
+    // the Claude card asks to connect: its caption clears the button
+    let snap = Snapshot { connected: false, loaded: true, ..snapshot(usage(false, None), None) };
+    render(Case { name: "settings-accounts-signed-out", snap, mood: Mood::Idle, view: settings_view(settings::Tab::Accounts) });
+}
+
+#[test]
 fn settings_accounts_logging_in() {
     let mut snap = two_accounts(snapshot(usage(false, None), None));
     snap.login = crate::poller::Login::AwaitingCode;
