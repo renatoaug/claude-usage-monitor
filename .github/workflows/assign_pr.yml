@@ -1,22 +1,33 @@
 name: Assign PR to creator
 
+# Assigns a pull request to whoever opened it, as soon as its checks start.
+# It runs from `workflow_run`, in this repository with its own token, not
+# from `pull_request_target`, which GitHub blocks on public repositories by
+# default since 2026-12-02. A fork's run doesn't name its pull request, so
+# it is found by its head; one that already has an assignee is left as it is.
 on:
-  pull_request_target:
-    types: [opened]
+  workflow_run:
+    workflows: [On pull request]
+    types: [requested]
+
+permissions:
+  pull-requests: write
 
 jobs:
   assign_pr:
     name: Assign PR
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
     steps:
-      - uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.issues.addAssignees({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.payload.pull_request.number,
-              assignees: [context.payload.pull_request.user.login],
-            });
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefOid,author,assignees \
+            --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\")][0]")
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then echo "No open pull request at $HEAD_SHA"; exit 0; fi
+          if [ "$(jq '.assignees | length' <<< "$pr")" -gt 0 ]; then echo "Already assigned"; exit 0; fi
+          number=$(jq -r .number <<< "$pr")
+          author=$(jq -r .author.login <<< "$pr")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/assignees" -f "assignees[]=$author" > /dev/null
+          echo "Assigned #$number to $author"
