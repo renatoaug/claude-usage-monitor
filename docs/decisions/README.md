@@ -60,6 +60,7 @@ The first records were written after the fact, from the code and the pull reques
 | [ADR-013](ADR-013-pets-are-generated-sprite-sheets.md) | Pets are generated sprite sheets | Accepted |
 | [ADR-014](ADR-014-npm-launches-the-native-app.md) | The npm package launches the native app, and the Electron code is gone | Accepted |
 | [ADR-015](ADR-015-wsl-logs-are-opt-in.md) | Claude Code's logs in WSL are read only when switched on | Accepted |
-| [ADR-016](ADR-016-a-failing-gallery-offers-its-renders.md) | A failing snapshot gallery offers its renders, and commits them when asked | Accepted |
+| [ADR-016](ADR-016-a-failing-gallery-offers-its-renders.md) | A failing snapshot gallery offers its renders, and commits them when asked | Accepted, partly superseded by ADR-020 |
 | [ADR-017](ADR-017-linux-opens-on-xwayland.md) | On Linux, a Wayland session opens the window on XWayland | Accepted |
 | [ADR-019](ADR-019-the-pet-plays-on-a-window-over-the-screen.md) | Just the pet plays on a see-through window over the screen | Accepted |
+| [ADR-020](ADR-020-pull-request-bots-run-from-workflow-run.md) | The pull request bots run from `workflow_run`, not `pull_request_target` | Accepted |

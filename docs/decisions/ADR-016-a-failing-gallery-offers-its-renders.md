@@ -1,6 +1,6 @@
 # ADR-016: A failing snapshot gallery offers its renders, and commits them when asked
 
-- **Status**: Accepted
+- **Status**: Accepted; how a later tick takes effect superseded by [ADR-020](ADR-020-pull-request-bots-run-from-workflow-run.md)
 - **Date**: 2026-11-17
 - **Related**: [design/08-native.md](../design/08-native.md#tests), `.github/workflows/snapshots.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, #94
 

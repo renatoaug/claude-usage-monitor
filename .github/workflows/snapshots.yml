@@ -9,8 +9,12 @@ name: Update snapshots
 #   renders to download;
 # - if the pull request asked for it (the box in its description, or the
 #   `update-snapshots` label), commits the PNGs to its branch, which runs
-#   the checks again. Ticking the box or adding the label later does it at
-#   once.
+#   the checks again. Ticking the box or adding the label later takes effect
+#   the next time the checks run (a push, or a maintainer re-running them).
+#
+# It runs only from `workflow_run`: GitHub blocks `pull_request_target` on
+# public repositories by default since 2026-12-02, and a blocked workflow
+# fails at startup without a word.
 #
 # It follows the checks, so a first-time contributor's pull request waits
 # for the same approval. The pull request's code runs only in `render`,
@@ -19,30 +23,25 @@ on:
   workflow_run:
     workflows: [On pull request]
     types: [completed]
-  pull_request_target:
-    types: [labeled, edited]
 
 permissions:
   contents: read
 
 env:
   BOX: "- [x] Commit the snapshot gallery's renders to this branch"
-  REPO: ${{ github.event.workflow_run.head_repository.full_name || github.event.pull_request.head.repo.full_name }}
-  BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
-  HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+  REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+  BRANCH: ${{ github.event.workflow_run.head_branch }}
+  HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
 
 concurrency:
-  group: snapshots-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+  group: snapshots-${{ github.event.workflow_run.head_sha }}
 
 jobs:
   # which pull request, whether there is anything to do, and whether it
   # asked for a commit
   pr:
     name: Look at the pull request
-    if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure')
-      || (github.event_name == 'pull_request_target' && github.event.action == 'labeled' && github.event.label.name == 'update-snapshots')
-      || (github.event_name == 'pull_request_target' && github.event.action == 'edited' && github.event.changes.body != null)
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -55,36 +54,21 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          ACTION: ${{ github.event.action }}
           RUN: ${{ github.event.workflow_run.id }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          BODY: ${{ github.event.pull_request.body }}
-          BODY_BEFORE: ${{ github.event.changes.body.from }}
         run: |
           asked() { grep -qiF -- "$BOX" <<< "$1"; }
-          if [ "$EVENT" = "workflow_run" ]; then
-            # only a failure in the macOS job's tests is ours
-            failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" \
-              --jq '[.jobs[] | select(.name | test("macos")) | .steps[] | select(.name == "Test" and .conclusion == "failure")] | length')
-            if [ "$failed" -eq 0 ]; then echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
-            # a fork's run doesn't name its pull request: find it by its head
-            pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefOid,body,labels \
-              --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\")][0]")
-            if [ -z "$pr" ] || [ "$pr" = "null" ]; then echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
-            NUMBER=$(jq -r .number <<< "$pr")
-            labelled=$(jq -r '[.labels[].name] | index("update-snapshots") != null' <<< "$pr")
-            commit=no
-            if [ "$labelled" = "true" ] || asked "$(jq -r .body <<< "$pr")"; then commit=yes; fi
-          elif [ "$ACTION" = "labeled" ]; then
-            commit=yes
-          else
-            # an edit that just ticked the box, once the checks have run on
-            # this head: a first-time contributor's code waits for their approval
-            ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request" \
-              --jq '[.workflow_runs[] | select(.name == "On pull request" and .status == "completed" and (.conclusion == "success" or .conclusion == "failure"))] | length')
-            if asked "$BODY" && ! asked "$BODY_BEFORE" && [ "$ran" -gt 0 ]; then commit=yes; else echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
-          fi
+          # only a failure in the macOS job's tests is ours
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" \
+            --jq '[.jobs[] | select(.name | test("macos")) | .steps[] | select(.name == "Test" and .conclusion == "failure")] | length')
+          if [ "$failed" -eq 0 ]; then echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # a fork's run doesn't name its pull request: find it by its head
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefOid,body,labels \
+            --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\")][0]")
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          NUMBER=$(jq -r .number <<< "$pr")
+          labelled=$(jq -r '[.labels[].name] | index("update-snapshots") != null' <<< "$pr")
+          commit=no
+          if [ "$labelled" = "true" ] || asked "$(jq -r .body <<< "$pr")"; then commit=yes; fi
           { echo "go=yes"; echo "number=$NUMBER"; echo "commit=$commit"; } >> "$GITHUB_OUTPUT"
 
   render:
@@ -245,7 +229,7 @@ jobs:
           This pull request changes $count snapshots ($groups). The gallery renders only on macOS, so here are the new renders: [download them]($URL) (kept 7 days).
 
           To bring them in, either:
-          - tick **Commit the snapshot gallery's renders to this branch** in the description, and the bot commits them here, or
+          - tick **Commit the snapshot gallery's renders to this branch** in the description, and the bot commits them here the next time the checks run (push to the branch, or ask a maintainer to re-run them), or
           - unpack them into \`native/tests/snapshots/\`, check they look right and commit them.
           EOF
           body=$(cat "$RUNNER_TEMP/body.md")
